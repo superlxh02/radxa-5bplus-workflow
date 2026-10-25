@@ -30,31 +30,38 @@ Mac ── Wi-Fi ── 家庭路由器 192.168.50.1 ── 以太网 ── ROC
 
 ## 快速开始
 
-本地仓库可以移动或改名，工具、备份和工作区均从本轮确认的项目根目录推导。先在当前工作区确认仓库；从全局 skill 发起时，可运行对应的定位器：
+| 位置 | 依赖 |
+| --- | --- |
+| Mac | Go 1.24+（CLI；面板使用 Go 1.26.10）、Python 3、ssh / sftp / rsync、`~/.ssh/config` 中已配好 `rock5bplus` 别名 |
+| 板端 | Python 3、rsync、SFTP；沙箱模式另需 bwrap，代理工具另需 python-yaml |
+
+**1. 克隆并编译**（Mac）
 
 ```sh
-# Codex；Claude Code 改用 "$HOME/.claude/skills/rock5bplus"
-project_root="$(python3 "$HOME/.codex/skills/rock5bplus/scripts/locate-project.py")" || exit 1
-cd "$project_root" || exit 1
-# 定位失败时，AI 会弹窗询问路径；收到明确路径后使用 --root 验证。
+git clone git@github.com:superlxh02/radxa-5bplus-workflow.git
+cd radxa-5bplus-workflow
+./operation-cli/build.sh     # 编译 CLI 并跑单元测试，产物复制到 operation-cli/bin
 ```
 
-定位顺序为当前目录（项目子目录可向上确认）→ Mac / Linux 用户 home 下最多 10 层。目录名以后与 GitHub 仓库名 `radxa-5bplus-workflow` 同步，仍按结构验证以兼容旧名称。10 层内找不到或存在歧义时，AI 使用询问弹窗索取路径；只有用户说本地没有，才第二次单独询问是否同意克隆 [GitHub 仓库](https://github.com/superlxh02/radxa-5bplus-workflow)，默认目标 `~/.local/radxa-5bplus-workflow`。未明确同意不克隆，已有目标不覆盖。
-
-定位器只读检查、不创建目录、不自行克隆。克隆后必须验证源码结构；空仓库先等待源码发布。Git 不包含预编译 CLI，首次使用先运行 `operation-cli/build.sh`。后面的命令均在已确认的仓库根执行；备份始终写入此仓库的 `backup/data`。
+**2. 连接开发板**
 
 ```sh
-# 登录（~/.ssh/config 已配好别名与密钥）
-ssh rock5bplus
+ssh rock5bplus               # ~/.ssh/config 已配好别名与密钥
+```
 
+**3. 跑一遍闭环**（回到 Mac 上的仓库根）
+
+```sh
 # 检查板端环境与工具链
 ./operation-cli/bin/rk5b+_dev doctor --config workspace/remote-demo/.rkdev.json
 
-# 跑一遍完整闭环：同步 → 板端构建 → 测试 → 运行 → 回收结果
+# 同步 → 板端构建 → 测试 → 运行 → 回收结果
 ./operation-cli/bin/rk5b+_dev cycle --config workspace/remote-demo/.rkdev.json
 ```
 
-命令均在仓库根执行。`workspace/remote-demo` 是可直接跑的 C++ / CTest 示例。
+命令均在仓库根执行；`workspace/remote-demo` 是可直接运行的 C++ / CTest 示例。Git 不包含预编译 CLI，首次克隆后需先执行 `operation-cli/build.sh`，生成当前系统和 CPU 架构的工具。
+
+仓库可以移动或改名，工具、备份与工作区路径都由当前项目根推导，不依赖固定绝对路径。目录名与 GitHub 仓库名一致（`radxa-5bplus-workflow`），其他名字只要结构一致同样可用；从全局 skill 发起时可运行定位器确定根目录，见 [资料与 agent skill](#资料与-agent-skill)。
 
 ## 仓库结构
 
@@ -129,7 +136,7 @@ ssh rock5bplus
 
 本地结果在源码根 `.rkdev/runs/<任务ID>`，含请求、阶段结果、日志、源码清单与产物 SHA-256；终态 `passed` / `failed` / `timeout` / `cancelled`，仅 `passed` 表示请求阶段通过。默认排除 `.git`、`.rkdev`、构建缓存与凭据目录。
 
-合并回本地后，应比较最终源码摘要与通过任务的源码摘要；若有保留的本地改动或板端验证后又改过，重跑一次 `cycle`，不要沿用旧结论。
+合并回本地后，比较最终源码摘要与通过任务的源码摘要；若有保留的本地改动或板端验证后又改过，重跑一次 `cycle`，不要沿用旧结论。
 
 ## 运维工具
 
@@ -206,8 +213,6 @@ Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.1
 
 ## 板端环境
 
-这台板子实际的硬件与系统：
-
 | 项目 | 配置 |
 | --- | --- |
 | 板型 / SoC | Radxa ROCK 5B+ / Rockchip RK3588 |
@@ -223,7 +228,7 @@ Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.1
 
 系统根分区在 SD 卡上，`/home/dev-lxh` 通过绑定挂载落在 eMMC 的 `/data/home/dev-lxh`，Docker 数据在 `/data/docker`。因此备份 `/home/dev-lxh` 即备份 eMMC 上的用户目录，但默认不含镜像与卷。
 
-> 启动依赖 BSP 内核与配套 initramfs，**不要换成通用内核包**。旧 BSP 缺少 `crypto_lz4`，常规升级可能改坏启动，BSP preset 的自动重建已关闭。改内核前先读 [启动保护记录](skills/gpt/rock5bplus/references/board.md)。
+> 启动依赖 BSP 内核与配套 initramfs，**不要换成通用内核包**；BSP preset 的自动重建已关闭，改内核前先读 [启动保护记录](skills/gpt/rock5bplus/references/board.md)。
 
 芯片规格与接口定义见 [官方产品页](https://radxa.com/products/rock5/5bp/) 与 [官方硬件资料](https://docs.radxa.com/rock5/rock5b/hardware-design/hardware-interface)。**5B 与 5B+ 的 eMMC、M Key、E Key 并不相同，图纸和镜像不能混用。**
 
@@ -255,7 +260,7 @@ SSH 开机自启，系统已关闭自动挂起 / 休眠，熄屏不影响连接�
 
 ### 构建
 
-`operation-cli` 下构建 CLI，需要 Go 1.24+：
+CLI 需要 Go 1.24+；面板指定 Go 1.26.10 工具链。CLI 在 `operation-cli` 下构建：
 
 ```sh
 cd operation-cli
@@ -263,7 +268,7 @@ cd operation-cli
 shasum -a 256 -c bin/SHA256SUMS  # 校验备份的二进制
 ```
 
-`rk5b+_dev` 另需 Mac 与板端的 Python 3，沙箱模式需板端 bwrap；代理工具依赖 go.mod 固定的 YAML 库与板端 python-yaml。Mac 侧 SSH/SFTP/rsync、板端 Python 3/rsync/SFTP 均为运行前提。面板单独构建，见 [panel](panel/README.md)。
+面板单独构建，见 [panel](panel/README.md)。
 
 ### 刷机
 
@@ -295,7 +300,15 @@ rkdeveloptool rl / wl / ef / rd   # 读 / 写 / 擦除 / 重启
 ./skills/sync-global.sh --target claude
 ```
 
-两套 skill 各自携带只读定位器，只有它们的 AI 安装目录固定。默认先试当前目录，再从用户 home 向下搜索最多 10 层；不使用旧缓存或环境变量插队。找不到时由 AI 弹窗询问，用户给出路径后可传 `--root` 验证。仅在用户表示本地没有并再次同意拉取后，才从上述 GitHub 仓库克隆到 `~/.local/radxa-5bplus-workflow`。
+两套 skill 各自携带只读定位器，用于从全局 skill 反向找到本地仓库：
+
+```sh
+# Codex；Claude Code 改用 "$HOME/.claude/skills/rock5bplus"
+project_root="$(python3 "$HOME/.codex/skills/rock5bplus/scripts/locate-project.py")" || exit 1
+cd "$project_root" || exit 1
+```
+
+定位器只读检查，不创建目录、不联网、不克隆。顺序是先试当前目录（项目子目录可向上确认根），再从用户 home 向下最多 10 层；不使用旧缓存或环境变量插队。找不到或存在多个候选时，AI 用询问弹窗索取路径，收到后以 `--root` 验证；只有用户确认本地没有仓库，才再次询问是否同意从 [GitHub 仓库](https://github.com/superlxh02/radxa-5bplus-workflow)克隆到 `~/.local/radxa-5bplus-workflow`，且不覆盖已有目标。克隆后需验证源码结构，空仓库先等待源码发布。
 
 参考资料（以下指向 GPT 版，Claude 版在同名 `references` 目录按平台维护）：
 
@@ -309,6 +322,6 @@ rkdeveloptool rl / wl / ef / rd   # 读 / 写 / 擦除 / 重启
 
 ## 约束与凭据
 
-**板端写入边界**：新增、修改、删除只允许在 `/home/dev-lxh` 及其子目录，临时文件只放 `/home/dev-lxh/tmp`。源码、构建输出、缓存、日志、报告与制品均遵守此约束；读取现有系统工具与库不受限。不写 `/etc`、`/usr/local`，不使用 sudo，不装系统包，不写 systemd unit。README 中涉及的 `/data` 部署与系统服务属于既有运维配置，不是新开发流的写入入口。
+**板端写入边界**：新增、修改、删除只允许在 `/home/dev-lxh` 及其子目录，临时文件只放 `/home/dev-lxh/tmp`。源码、构建输出、缓存、日志、报告与制品均遵守此约束；读取现有系统工具与库不受限。不写 `/etc`、`/usr/local`，不使用 sudo，不装系统包，不写 systemd unit。`/data` 下的代理配置与 Docker 数据由板端既有服务管理，不通过本仓库的开发流程写入。
 
 **凭据**：登录凭据在 `.private/board-access.md`，面板密码在 `panel/.secrets/password`，Mihomo 凭据只在板端 —— 三者均由 Git 忽略，不进入提交、日志或源码同步。
