@@ -1,0 +1,14 @@
+/bin/rk5b+_rk_rate
+/bin/SHA256SUMS
+/bin/rk5b+_sync-data
+/rk_rate/rk5b+_rk_rate
+/sync-data/rk5b+_sync-data
+/upload-data/rk5b+_upload-data
+/bin/rk5b+_upload-data
+/bin/rk5b+_clash
+/clash/rk5b+_clash
+**/__pycache__/
+/dev/rk5b+_dev
+/bin/rk5b+_dev
+/dev/.test-tmp/
+/.build/

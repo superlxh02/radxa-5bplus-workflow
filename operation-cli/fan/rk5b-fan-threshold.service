@@ -1,0 +1,12 @@
+[Unit]
+Description=ROCK 5B+ fan start threshold
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/rk5b-fan-threshold.py
+ExecStop=/usr/local/sbin/rk5b-fan-threshold.py --restore
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(remote_demo LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(remote-demo main.cpp)
+enable_testing()
+add_test(NAME remote-demo-output COMMAND remote-demo)
+set_tests_properties(remote-demo-output PROPERTIES PASS_REGULAR_EXPRESSION "RKDEV_OK sum=42")

@@ -1,0 +1,22 @@
+# Private credentials and device backups
+/.private/
+/.workbuddy/
+/backup/
+**/.secrets/
+
+# Per-project remote development state, results and local temporary data
+**/.rkdev/
+**/__pycache__/
+*.pyc
+
+# Generated build outputs and dependency caches
+**/node_modules/
+**/target/
+**/build/
+**/.build/
+**/.cache/
+/panel/web/dist/
+/operation-cli/bin/rk5b+_*
+/operation-cli/bin/SHA256SUMS
+/operation-cli/*/rk5b+_*
+.DS_Store

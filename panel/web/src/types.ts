@@ -1,0 +1,7 @@
+export type Page = 'overview'|'cpu'|'processes'|'storage'|'network'|'files'|'docker'|'thermal'|'proxy'
+export interface Core {id:number;model:string;usage:number;frequencyMHz:number;minMHz:number;maxMHz:number;policy:string;governor:string;online:boolean}
+export interface Snapshot {sampleTime:string;hostname:string;uptime:number;cpu:{model:string;architecture:string;usage:number;cores:Core[];load:number[];user:number;system:number;iowait:number;idle:number};memory:{total:number;available:number;used:number;cached:number;swapTotal:number;swapUsed:number};storage:any[];network:any[];thermal:{sensors:any[];pwmPercent:number|null;fanState:number|null;fanMax:number|null;rpm:number|null;startThreshold:number|null;policy:string};capabilities:Record<string,any>;history:{time:string;cpu:number;rxBps:number;txBps:number;temperature:number}[]}
+export interface Process {pid:number;ppid:number;name:string;user:string;uid:number;cpu:number;memory:number;threads:number;category:string;startTime:number}
+export interface RemoteFile {name:string;path:string;type:'directory'|'file'|'symlink';size:number;modified:string;mode:string;uid:number;gid:number;link?:string}
+export interface LocalFile {file:File;relative:string}
+export interface UploadBatch {id:string;name:string;total:number;done:number;count:number;completed:number;status:string;current:string;currentId:string;error:string;speed:number;started:number}

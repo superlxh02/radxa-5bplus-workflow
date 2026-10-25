@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "remote-demo",
+  "remote_dir": "/home/dev-lxh/workspace/rkdev-remote-demo",
+  "commands": {
+    "build": ["cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug", "cmake --build build --parallel 2"],
+    "test": ["ctest --test-dir build --output-on-failure --no-tests=error"],
+    "run": ["./build/remote-demo"]
+  },
+  "artifacts": ["build/remote-demo"],
+  "timeout": 180,
+  "env": {},
+  "exclude": []
+}

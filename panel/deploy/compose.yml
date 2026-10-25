@@ -1,0 +1,96 @@
+name: rock-panel
+
+x-common: &common
+  image: rock-panel:current
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  logging:
+    driver: local
+    options:
+      max-size: 1m
+      max-file: "2"
+
+services:
+  agent:
+    <<: *common
+    container_name: rock-panel-agent
+    command: [agent]
+    user: "0:10000"
+    pid: host
+    network_mode: host
+    mem_limit: 192m
+    environment:
+      GOMEMLIMIT: 112MiB
+      GOMAXPROCS: "2"
+      PANEL_SSH_USER: dev-lxh
+    labels:
+      io.rock-panel.role: agent
+    volumes:
+      - type: volume
+        source: ipc
+        target: /run/rock-panel
+        volume: {nocopy: true}
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - type: bind
+        source: /
+        target: /host/root
+        read_only: true
+        bind: {propagation: rslave}
+      - /data:/host/data:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./secrets/sftp_key:/run/secrets/sftp_key:ro
+      - ./secrets/control_key:/run/secrets/control_key:ro
+      - ./secrets/known_hosts:/run/secrets/known_hosts:ro
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    healthcheck:
+      test: [CMD, /rock-panel, health, agent]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+  web:
+    <<: *common
+    container_name: rock-panel-web
+    command: [web]
+    user: "10001:10000"
+    mem_limit: 64m
+    environment:
+      GOMEMLIMIT: 48MiB
+      GOMAXPROCS: "1"
+      PANEL_LISTEN: :12345
+    labels:
+      io.rock-panel.role: web
+    depends_on:
+      agent: {condition: service_healthy}
+    ports:
+      - 192.168.50.100:12345:12345
+    volumes:
+      - type: volume
+        source: ipc
+        target: /run/rock-panel
+        read_only: true
+        volume: {nocopy: true}
+      - ./secrets/password:/run/secrets/password:ro
+    tmpfs:
+      - /tmp:size=4m,mode=1777
+    healthcheck:
+      test: [CMD, /rock-panel, health]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+
+volumes:
+  ipc:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=8m,mode=0770,uid=0,gid=10000

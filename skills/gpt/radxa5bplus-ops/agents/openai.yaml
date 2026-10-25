@@ -1,0 +1,3 @@
+interface:
+  display_name: "ROCK 5B+ 家庭开发板工具"
+  short_description: "操作自有家庭内网 ROCK 5B+，测速、备份及通过 SFTP 上传数据"
