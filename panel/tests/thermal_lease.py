@@ -8,6 +8,7 @@ import argparse
 from datetime import datetime
 import http.cookiejar
 import json
+import panel_auth
 from pathlib import Path
 import subprocess
 import time
@@ -79,7 +80,7 @@ def main():
 
     failure = None
     try:
-        session = call('/login', {'password': (ROOT/'.secrets/password').read_text().strip()})
+        session = call('/login', panel_auth.admin(root=ROOT))
         csrf = session['csrf']
         logged_in = True
         control = call('/thermal/control')

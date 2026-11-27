@@ -27,6 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import panel_auth
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_JSON = 4 * 1024 * 1024
@@ -343,7 +345,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://192.168.50.100:12345")
     parser.add_argument("--ssh-host", default="rock5bplus")
-    parser.add_argument("--password-file", type=Path, default=ROOT / ".secrets/password")
+    parser.add_argument("--users-file", type=Path, default=ROOT / ".secrets/users")
     parser.add_argument("--output", type=Path, default=ROOT / "reports/docker-extended-live.json")
     parser.add_argument("--timeout", type=int, default=600, help="HTTP idle and per-SSH-command timeout")
     args = parser.parse_args()
@@ -375,11 +377,11 @@ def main():
     failed = authenticated = False
     started = time.monotonic()
     try:
-        password = args.password_file.read_text().strip()
+        login = panel_auth.admin(users_file=args.users_file)
         try:
-            session = client.json("/login", {"password": password})
+            session = client.json("/login", login)
         finally:
-            password = None
+            login = None
         require(
             session.get("authenticated") is True
             and isinstance(session.get("csrf"), str) and session["csrf"],
@@ -446,14 +448,14 @@ def main():
             "Image": tag, "Cmd": ["web"], "User": "10001:10000",
             "Env": [
                 "PANEL_LISTEN=127.0.0.1:12345", "GOMEMLIMIT=16MiB",
-                "PANEL_PASSWORD_FILE=/run/secrets/password",
+                "PANEL_USERS_FILE=/run/secrets/users",
             ],
             "Labels": {TEST_LABEL: "extended", TOKEN_LABEL: token},
             "HostConfig": {
                 "NetworkMode": "none", "Memory": 32 * 1024 * 1024, "PidsLimit": 32,
                 "ReadonlyRootfs": True, "CapDrop": ["ALL"],
                 "SecurityOpt": ["no-new-privileges:true"],
-                "Binds": ["/data/rock-panel/secrets/password:/run/secrets/password:ro"],
+                "Binds": ["/data/rock-panel/secrets/users:/run/secrets/users:ro"],
             },
         }
         created = client.json("/docker/containers/create", {"name": name, "start": True, "config": config})
@@ -472,7 +474,7 @@ def main():
         host = copied.get("HostConfig") or {}
         require(
             info.get("envRedacted") is True and copied.get("Env") == []
-            and {"PANEL_LISTEN", "GOMEMLIMIT", "PANEL_PASSWORD_FILE"}.issubset(info.get("envKeys") or []),
+            and {"PANEL_LISTEN", "GOMEMLIMIT", "PANEL_USERS_FILE"}.issubset(info.get("envKeys") or []),
             "Container inspection did not redact environment values",
         )
         require(

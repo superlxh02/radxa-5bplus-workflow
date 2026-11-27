@@ -64,6 +64,7 @@ services:
       GOMEMLIMIT: 48MiB
       GOMAXPROCS: "1"
       PANEL_LISTEN: :12345
+      PANEL_USERS_FILE: /run/secrets/users
     labels:
       io.rock-panel.role: web
     depends_on:
@@ -76,7 +77,7 @@ services:
         target: /run/rock-panel
         read_only: true
         volume: {nocopy: true}
-      - ./secrets/password:/run/secrets/password:ro
+      - ./secrets/users:/run/secrets/users:ro
     tmpfs:
       - /tmp:size=4m,mode=1777
     healthcheck:

@@ -5,12 +5,16 @@ import getpass
 import os
 from pathlib import Path
 import re
-import secrets
 import shlex
 import subprocess
 import tarfile
 
 BASE = Path(__file__).resolve().parents[1]
+
+# Fixed panel accounts: dev is read-only, admin manages the board. deploy.py
+# writes them once; edit panel/.secrets/users to change a password later.
+USERS = ('{"users":[{"username":"dev","password":"lxh20021016","role":"viewer"},'
+         '{"username":"admin","password":"admin","role":"admin"}]}\n')
 
 def run(args, **kw):
     return subprocess.run(args, check=True, **kw)
@@ -31,10 +35,10 @@ def main():
         p=private/name
         if not p.exists():
             run(['ssh-keygen','-q','-t','ed25519','-N','','-f',str(p),'-C','rock-panel-'+name])
-    password=private/'password'
-    if not password.exists():
-        password.write_text(secrets.token_urlsafe(24)+'\n')
-    password.chmod(0o600)
+    users=private/'users'
+    if not users.exists():
+        users.write_text(USERS)
+    users.chmod(0o600)
     hostkey=subprocess.check_output(['ssh','-o','BatchMode=yes',args.host,'cat /etc/ssh/ssh_host_ed25519_key.pub'],text=True).strip().split()
     if len(hostkey)<2 or hostkey[0]!='ssh-ed25519':
         raise SystemExit('Unexpected host public key')
@@ -45,7 +49,7 @@ def main():
     descriptor=os.open(bundle,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
     os.fchmod(descriptor,0o600)
     with os.fdopen(descriptor,'wb') as output, tarfile.open(fileobj=output,mode='w') as tar:
-        for name in ('sftp_key','control_key','password','known_hosts'):
+        for name in ('sftp_key','control_key','users','known_hosts'):
             tar.add(private/name,arcname='secrets/'+name)
         tar.add(BASE/'deploy/compose.yml',arcname='compose.yml')
         tar.add(BASE/'deploy/hostctl.py',arcname='hostctl.py')
@@ -74,8 +78,8 @@ install -d -m 0700 /data/rock-panel/secrets
 tar --no-same-owner -xf /home/dev-lxh/.cache/rock-panel-deploy/deploy.tar -C /data/rock-panel
 chown -R root:root /data/rock-panel/secrets
 chmod 0400 /data/rock-panel/secrets/*
-chown root:10000 /data/rock-panel/secrets/password
-chmod 0440 /data/rock-panel/secrets/password
+chown root:10000 /data/rock-panel/secrets/users
+chmod 0440 /data/rock-panel/secrets/users
 install -o root -g root -m 0755 /data/rock-panel/hostctl.py /usr/local/sbin/rk5b-panel-hostctl
 install -o root -g root -m 0644 /data/rock-panel/profiles.py /usr/local/sbin/profiles.py
 printf '%s\\n' 'dev-lxh ALL=(root) NOPASSWD: /usr/local/sbin/rk5b-panel-hostctl' > /etc/sudoers.d/91-rk5b-panel
@@ -86,7 +90,7 @@ printf '%s\\n' '[Service]' 'ExecStart=' 'ExecStart=/usr/local/sbin/rk5b-panel-ho
 systemctl daemon-reload
 if docker image inspect rock-panel:current >/dev/null 2>&1; then docker tag rock-panel:current rock-panel:previous; fi
 docker load -i /home/dev-lxh/.cache/rock-panel-deploy/image.tar
-docker tag rock-panel:0.2.0 rock-panel:current
+docker tag rock-panel:0.3.0 rock-panel:current
 cd /data/rock-panel
 docker compose up -d --wait --wait-timeout 90
 rm -f /home/dev-lxh/.cache/rock-panel-deploy/deploy.tar /home/dev-lxh/.cache/rock-panel-deploy/image.tar
@@ -100,7 +104,7 @@ docker compose ps
         run(['ssh','-T',args.host,"sudo -k -S -p '' /bin/sh -s"],input=pw.encode()+b'\n'+script.encode())
     bundle.unlink(missing_ok=True)
     print('Deployed: http://192.168.50.100:12345')
-    print('Password file (local): '+str(password))
+    print('Users file (local): '+str(users)+' (content not printed)')
 
 if __name__=='__main__':
     main()

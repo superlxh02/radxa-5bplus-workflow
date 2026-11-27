@@ -13,6 +13,6 @@ PY
 mkdir -p .build
 go test ./...
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o .build/rock-panel ./cmd/rock-panel
-docker build --platform linux/arm64 -f deploy/Dockerfile -t rock-panel:0.2.0 .
-docker save -o .build/rock-panel-image.tar rock-panel:0.2.0
-docker image inspect rock-panel:0.2.0 --format 'production image: {{.Size}} bytes ({{.Architecture}})'
+docker build --platform linux/arm64 -f deploy/Dockerfile -t rock-panel:0.3.0 .
+docker save -o .build/rock-panel-image.tar rock-panel:0.3.0
+docker image inspect rock-panel:0.3.0 --format 'production image: {{.Size}} bytes ({{.Architecture}})'

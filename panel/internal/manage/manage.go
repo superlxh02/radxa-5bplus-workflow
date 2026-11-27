@@ -69,6 +69,7 @@ func (s *Service) Register(m *http.ServeMux) {
 	m.HandleFunc("POST /api/v1/docker/images/pull", s.pullImage)
 	m.HandleFunc("DELETE /api/v1/docker/images/{id}", s.removeImage)
 	m.HandleFunc("GET /api/v1/proxy", s.proxyStatus)
+	m.HandleFunc("GET /api/v1/proxy/env", s.proxyEnv)
 	m.HandleFunc("POST /api/v1/proxy/action", s.proxyAction)
 	m.HandleFunc("POST /api/v1/proxy/import", s.proxyImport)
 	m.HandleFunc("GET /api/v1/thermal/control", s.thermalStatus)
@@ -492,6 +493,22 @@ func (s *Service) proxyStatus(w http.ResponseWriter, r *http.Request) {
 	s.proxy = out
 	s.proxyAt = time.Now()
 	s.mu.Unlock()
+	write(w, 200, out)
+}
+func (s *Service) proxyEnv(w http.ResponseWriter, r *http.Request) {
+	raw, e := s.host(r.Context(), map[string]any{"module": "proxy", "action": "env"})
+	if e != nil {
+		write(w, 200, map[string]any{"enabled": false, "error": e.Error()})
+		return
+	}
+	var out map[string]any
+	if json.Unmarshal(raw, &out) != nil || out == nil {
+		write(w, 200, map[string]any{"enabled": false, "error": "宿主返回格式错误"})
+		return
+	}
+	if _, ok := out["enabled"]; !ok {
+		out["enabled"] = false
+	}
 	write(w, 200, out)
 }
 func (s *Service) proxyAction(w http.ResponseWriter, r *http.Request) {

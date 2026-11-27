@@ -23,13 +23,26 @@ import (
 	"time"
 )
 
-const Version = "0.2.0"
+const Version = "0.3.0"
+
+const (
+	RoleAdmin  = "admin"
+	RoleViewer = "viewer"
+)
 
 type Config struct {
-	Socket, PasswordFile string
-	Assets               fs.FS
+	Socket, UsersFile string
+	Assets            fs.FS
+}
+
+// user keeps only the password digest; the plaintext secret never leaves memory.
+type user struct {
+	password [32]byte
+	role     string
 }
 type session struct {
+	user    string
+	role    string
 	csrf    string
 	expires time.Time
 }
@@ -39,23 +52,51 @@ type attempts struct {
 }
 type Web struct {
 	cfg      Config
-	password [32]byte
+	users    map[string]user
 	mu       sync.Mutex
 	sessions map[string]session
 	attempts map[string]attempts
 	proxy    *httputil.ReverseProxy
 }
 
-func New(cfg Config) (http.Handler, error) {
-	password, err := os.ReadFile(cfg.PasswordFile)
+// loadUsers parses the users secret. Errors never echo a password.
+func loadUsers(path string) (map[string]user, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, errors.New("cannot read panel password secret")
+		return nil, errors.New("cannot read panel users secret")
 	}
-	password = []byte(strings.TrimSpace(string(password)))
-	if len(password) < 12 {
-		return nil, errors.New("panel password must have at least 12 characters")
+	var in struct {
+		Users []struct{ Username, Password, Role string }
 	}
-	w := &Web{cfg: cfg, password: sha256.Sum256(password), sessions: make(map[string]session), attempts: make(map[string]attempts)}
+	if json.Unmarshal(data, &in) != nil {
+		return nil, errors.New("panel users secret is not valid JSON")
+	}
+	if len(in.Users) == 0 {
+		return nil, errors.New("panel users secret must contain at least one user")
+	}
+	users := make(map[string]user, len(in.Users))
+	for _, u := range in.Users {
+		name := strings.TrimSpace(u.Username)
+		if name == "" {
+			return nil, errors.New("panel user name cannot be empty")
+		}
+		if _, dup := users[name]; dup {
+			return nil, errors.New("panel users secret contains a duplicate user name")
+		}
+		if u.Role != RoleAdmin && u.Role != RoleViewer {
+			return nil, errors.New("panel user role must be viewer or admin")
+		}
+		users[name] = user{password: sha256.Sum256([]byte(u.Password)), role: u.Role}
+	}
+	return users, nil
+}
+
+func New(cfg Config) (http.Handler, error) {
+	users, err := loadUsers(cfg.UsersFile)
+	if err != nil {
+		return nil, err
+	}
+	w := &Web{cfg: cfg, users: users, sessions: make(map[string]session), attempts: make(map[string]attempts)}
 	target, _ := url.Parse("http://agent")
 	w.proxy = httputil.NewSingleHostReverseProxy(target)
 	w.proxy.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -111,6 +152,8 @@ func (w *Web) session(rw http.ResponseWriter, r *http.Request) {
 	_, s, ok := w.lookup(r)
 	out := map[string]any{"authenticated": ok, "version": Version}
 	if ok {
+		out["user"] = s.user
+		out["role"] = s.role
 		out["csrf"] = s.csrf
 	}
 	WriteJSON(rw, 200, out)
@@ -163,18 +206,21 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	a.until = now.Add(time.Minute)
 	w.attempts[ip] = a
 	w.mu.Unlock()
-	var in struct{ Password string }
+	var in struct{ Username, Password string }
 	if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&in) != nil {
 		JSONError(rw, 400, "请求格式错误")
 		return
 	}
+	name := strings.TrimSpace(in.Username)
+	u, known := w.users[name]
 	h := sha256.Sum256([]byte(in.Password))
-	if subtle.ConstantTimeCompare(h[:], w.password[:]) != 1 {
-		JSONError(rw, 401, "密码错误")
+	// Unknown users share one 401 message with a wrong password.
+	if match := subtle.ConstantTimeCompare(h[:], u.password[:]); !known || match != 1 {
+		JSONError(rw, 401, "用户名或密码错误")
 		return
 	}
 	id := randomToken()
-	s := session{csrf: randomToken(), expires: now.Add(8 * time.Hour)}
+	s := session{user: name, role: u.role, csrf: randomToken(), expires: now.Add(8 * time.Hour)}
 	w.mu.Lock()
 	if old, err := r.Cookie("rock_panel_session"); err == nil {
 		delete(w.sessions, old.Value)
@@ -188,7 +234,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	delete(w.attempts, ip)
 	w.mu.Unlock()
 	http.SetCookie(rw, &http.Cookie{Name: "rock_panel_session", Value: id, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: 8 * 3600})
-	WriteJSON(rw, 200, map[string]any{"authenticated": true, "csrf": s.csrf, "version": Version})
+	WriteJSON(rw, 200, map[string]any{"authenticated": true, "user": s.user, "role": s.role, "csrf": s.csrf, "version": Version})
 }
 func (w *Web) authorize(rw http.ResponseWriter, r *http.Request) bool {
 	_, s, ok := w.lookup(r)
@@ -196,7 +242,14 @@ func (w *Web) authorize(rw http.ResponseWriter, r *http.Request) bool {
 		JSONError(rw, 401, "请先登录")
 		return false
 	}
-	if r.Method != "GET" && r.Method != "HEAD" && (!sameOrigin(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(s.csrf)) != 1) {
+	read := r.Method == "GET" || r.Method == "HEAD"
+	// Logout is the only write a viewer may perform; it still needs CSRF below.
+	logout := r.Method == "POST" && r.URL.Path == "/api/v1/logout"
+	if !read && s.role != RoleAdmin && !logout {
+		JSONError(rw, 403, "只读账号仅可查看，不能执行操作")
+		return false
+	}
+	if !read && (!sameOrigin(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(s.csrf)) != 1) {
 		JSONError(rw, 403, "安全令牌失效，请刷新页面后重试")
 		return false
 	}

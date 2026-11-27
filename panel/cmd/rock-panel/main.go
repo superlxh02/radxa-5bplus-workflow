@@ -102,7 +102,7 @@ func run() error {
 		handler = server.RequirePeer(uint32(uid), mux)
 		srv.ConnContext = server.PeerContext
 	case "web":
-		handler, e = server.New(server.Config{Socket: socket, PasswordFile: env("PANEL_PASSWORD_FILE", "/run/secrets/password"), Assets: web.Assets()})
+		handler, e = server.New(server.Config{Socket: socket, UsersFile: env("PANEL_USERS_FILE", "/run/secrets/users"), Assets: web.Assets()})
 		if e != nil {
 			return e
 		}

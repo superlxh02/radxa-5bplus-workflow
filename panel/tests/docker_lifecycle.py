@@ -2,10 +2,11 @@
 """Exercise Docker lifecycle only on a private, unexposed test container."""
 from pathlib import Path
 import http.cookiejar,json,subprocess,time,urllib.request,urllib.error
+import panel_auth
 ROOT=Path(__file__).resolve().parents[1]
 base='http://192.168.50.100:12345/api/v1'
 name='rkp-lifecycle-check-'+str(time.time_ns())
-container=subprocess.check_output(['ssh','rock5bplus','docker','create','--name',name,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','32m','--pids-limit','32','--label','io.rock-panel.test=1','--user','10001:10000','-e','PANEL_LISTEN=127.0.0.1:12345','-e','GOMEMLIMIT=16MiB','-v','/data/rock-panel/secrets/password:/run/secrets/password:ro','rock-panel:current','web'],text=True).strip()
+container=subprocess.check_output(['ssh','rock5bplus','docker','create','--name',name,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','32m','--pids-limit','32','--label','io.rock-panel.test=1','--user','10001:10000','-e','PANEL_LISTEN=127.0.0.1:12345','-e','GOMEMLIMIT=16MiB','-e','PANEL_USERS_FILE=/run/secrets/users','-v','/data/rock-panel/secrets/users:/run/secrets/users:ro','rock-panel:current','web'],text=True).strip()
 jar=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar));csrf='';removed=False
 def call(p,data=None):
     headers={'Content-Type':'application/json'}
@@ -13,7 +14,7 @@ def call(p,data=None):
     req=urllib.request.Request(base+p,data=None if data is None else json.dumps(data).encode(),headers=headers)
     return json.load(op.open(req,timeout=30))
 try:
-    csrf=call('/login',{'password':(ROOT/'.secrets/password').read_text().strip()})['csrf']
+    csrf=call('/login',panel_auth.admin(root=ROOT))['csrf']
     for action in ('start','restart'):
         assert call('/docker/containers/'+container+'/'+action,{})['ok']
         state=subprocess.check_output(['ssh','rock5bplus','docker','inspect','--format','{{.State.Running}}',container],text=True).strip()

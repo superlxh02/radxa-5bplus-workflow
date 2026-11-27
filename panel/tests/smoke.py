@@ -2,6 +2,7 @@
 """Real LAN smoke test; creates and removes only its unique test directory."""
 from pathlib import Path
 import hashlib,io,json,time,urllib.request,urllib.parse,http.cookiejar,zipfile,tarfile
+import panel_auth
 
 BASE='http://192.168.50.100:12345'
 ROOT=Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ def request(path,data=None,method=None,headers=None,raw=False):
     with op.open(req,timeout=60) as res:
         body=res.read()
         return body if raw else json.loads(body)
-session=request('/login',{'password':(ROOT/'.secrets/password').read_text().strip()})
+session=request('/login',panel_auth.admin(root=ROOT))
 csrf=session['csrf']
 folder='/home/dev-lxh/.rock-panel-smoke-'+str(time.time_ns())
 cleanup=False

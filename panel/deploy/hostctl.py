@@ -11,6 +11,7 @@ import sys
 ROOT = Path('/data/rock-panel')
 CONFIG = ROOT / 'thermal.json'
 PENDING = Path('/run/rock-panel-thermal.json')
+PROXY_ENV = Path('/etc/profile.d/rk5b-clash-proxy.sh')
 CLASH = '/usr/local/sbin/rk5b-clash-agent'
 SELF = '/usr/local/sbin/rk5b-panel-hostctl'
 
@@ -105,14 +106,30 @@ def clash(req):
         raise ValueError(out.get('error', 'Mihomo 操作失败'))
     return out['result']
 
+def proxy_env():
+    # Read-only snapshot of the shell proxy exports; never raise for a missing
+    # or unreadable file so the UI can degrade to "not configured".
+    try:
+        if not PROXY_ENV.is_file():
+            return {'enabled': False}
+        with PROXY_ENV.open('rb') as f:
+            text = f.read(4096).decode('utf-8', 'replace')
+        if not text.strip():
+            return {'enabled': False}
+        return {'enabled': True, 'path': str(PROXY_ENV), 'text': text}
+    except Exception:
+        return {'enabled': False}
+
 def proxy(req):
     action = req.get('action')
     if action in {'profile-list','profile-import','profile-activate','profile-update','profile-rename','profile-remove','nodes','node-select','node-delay'}:
         import profiles
         return profiles.handle(req, clash)
-    allowed = {'status','start','stop','restart','autostart','mode','system-proxy','lan','tun','select','update','delay','import'}
+    allowed = {'status','start','stop','restart','autostart','mode','system-proxy','lan','tun','select','update','delay','import','env'}
     if action not in allowed:
         raise ValueError('不支持的代理操作')
+    if action == 'env':
+        return proxy_env()
     out = {'action': action}
     if action == 'import':
         if not isinstance(req.get('source'), str) or not 0 < len(req['source'].encode()) <= 8*1024*1024:
@@ -171,10 +188,11 @@ def main():
         if module not in ('proxy','thermal'):
             raise ValueError('不支持的操作模块')
         operation = lambda: proxy(req) if module == 'proxy' else thermal(req)
-    # Read-only node snapshots and latency probes do not modify configuration.
-    # Keeping probes outside the mutation lock permits the UI's bounded pair of
-    # independent tests, without blocking lifecycle/profile operations for 5s.
-    if module == 'proxy' and req.get('action') in ('nodes', 'node-delay'):
+    # Read-only node snapshots, latency probes and the proxy environment export
+    # do not modify configuration. Keeping them outside the mutation lock
+    # permits the UI's bounded pair of independent tests, without blocking
+    # lifecycle/profile operations for 5s.
+    if module == 'proxy' and req.get('action') in ('nodes', 'node-delay', 'env'):
         return operation()
     with Path('/run/rock-panel-'+module+'.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

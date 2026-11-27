@@ -209,7 +209,7 @@ ssh -t rock5bplus "watch -n 1 sensors"
 
 ### Web 管理面板
 
-Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.100:12345)：监控、存储与网络、进程、双栏文件管理、Docker、Mihomo 与温控。实现、部署与能力边界见 [panel](panel/README.md)。初始密码存于本机 `panel/.secrets/password`，不入库。
+Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.100:12345)：监控、存储与网络、进程、双栏文件管理、Docker、Mihomo 与温控。实现、部署与能力边界见 [panel](panel/README.md)。登录分两个固定账号：`admin` 全权、`dev` 只读，账号文件由 `panel/.secrets/users` 生成且不入库。
 
 ## 板端环境
 
@@ -324,4 +324,4 @@ cd "$project_root" || exit 1
 
 **板端写入边界**：新增、修改、删除只允许在 `/home/dev-lxh` 及其子目录，临时文件只放 `/home/dev-lxh/tmp`。源码、构建输出、缓存、日志、报告与制品均遵守此约束；读取现有系统工具与库不受限。不写 `/etc`、`/usr/local`，不使用 sudo，不装系统包，不写 systemd unit。`/data` 下的代理配置与 Docker 数据由板端既有服务管理，不通过本仓库的开发流程写入。
 
-**凭据**：登录凭据在 `.private/board-access.md`，面板密码在 `panel/.secrets/password`，Mihomo 凭据只在板端 —— 三者均由 Git 忽略，不进入提交、日志或源码同步。
+**凭据**：登录凭据在 `.private/board-access.md`，面板账号在 `panel/.secrets/users`（`admin` / `dev`），Mihomo 凭据只在板端 —— 三者均由 Git 忽略，不进入提交、日志或源码同步。

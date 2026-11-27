@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Measure one live CPU-view SSE subscription; inspect only the two panel containers.
 
-This does not stop or reconfigure containers. It reads the local password secret,
-logs in for one temporary session, and runs one read-only Python sampler over SSH.
+This does not stop or reconfigure containers. It reads the local users secret (admin
+account), logs in for one temporary session, and runs one read-only Python sampler over SSH.
 """
 
 import argparse
@@ -20,6 +20,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+
+import panel_auth
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -282,7 +284,7 @@ def main():
     parser.add_argument('--warmup', type=int, default=3, help='seconds of SSE warmup before sampling (default: 3)')
     parser.add_argument('--base-url', default='http://192.168.50.100:12345')
     parser.add_argument('--ssh-host', default='rock5bplus')
-    parser.add_argument('--password-file', type=Path, default=ROOT / '.secrets/password')
+    parser.add_argument('--users-file', type=Path, default=ROOT / '.secrets/users')
     parser.add_argument('--output', type=Path, default=ROOT / 'reports/performance-60s.json')
     args = parser.parse_args()
     if not 1 <= args.seconds <= 3600 or not 0 <= args.warmup <= 30:
@@ -319,9 +321,9 @@ def main():
         report['health'] = client.call('/healthz', absolute=True)
         if report['health'].get('status') != 'ok' or not report['health'].get('goVersion'):
             raise RuntimeError('/healthz must report status=ok and its real Go version; update the deployment first')
-        password = args.password_file.read_text().strip()
-        session = client.call('/login', {'password': password})
-        password = None
+        login = panel_auth.admin(users_file=args.users_file)
+        session = client.call('/login', login)
+        login = None
         client.csrf = session['csrf']
         authenticated = bool(session.get('authenticated'))
         if not authenticated:

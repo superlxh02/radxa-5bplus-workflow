@@ -2,6 +2,7 @@
 """Exercise inactive profile CRUD/update with a private loopback fixture; keep active vendor."""
 from pathlib import Path
 import http.cookiejar,json,subprocess,time,urllib.request,urllib.parse
+import panel_auth
 ROOT=Path(__file__).resolve().parents[1]
 BASE='http://192.168.50.100:12345/api/v1'
 SOURCE='''proxies:
@@ -40,7 +41,7 @@ def call(path,data=None,method=None):
  req=urllib.request.Request(BASE+path,data=None if data is None else json.dumps(data).encode(),method=method,headers=headers)
  with op.open(req,timeout=180) as res:return json.load(res)
 try:
- csrf=call('/login',{'password':(ROOT/'.secrets/password').read_text().strip()})['csrf']
+ csrf=call('/login',panel_auth.admin(root=ROOT))['csrf']
  before=call('/proxy/profiles');active=before['activeId']
  assert active and before['items']
  initial_ids={i['id'] for i in before['items']}
