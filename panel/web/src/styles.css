@@ -459,6 +459,22 @@ select { padding-right: 26px; appearance: none;
 }
 .page-footer .dot { margin-right: 5px; }
 
+/* ---------- 设备信息 ---------- */
+
+.device-card { overflow: hidden; }
+.device-card-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 13px 20px; border-bottom: 1px solid var(--line-soft); background: #fbfbf9; }
+.device-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.device-mark { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--accent); }
+.device-title h2 { font-size: 14.5px; font-weight: 600; }
+.device-title p { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; color: var(--muted); font-size: 11.5px; }
+.device-title p b { color: var(--ink-2); font-weight: 550; }
+.device-title p span { color: var(--faint); }
+.device-facts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--line-soft); }
+.device-fact { min-width: 0; padding: 11px 16px 12px; background: var(--surface); }
+.device-fact > span { display: block; margin-bottom: 2px; color: var(--muted); font-size: 10.5px; }
+.device-fact b { display: block; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.device-fact small { display: block; overflow: hidden; margin-top: 2px; color: var(--faint); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------- 指标带 ---------- */
 
 .metric-grid {
@@ -1041,6 +1057,7 @@ tr.expanded .expand-indicator { color: var(--accent); transform: rotate(90deg); 
 }
 
 @media (max-width: 1180px) {
+  .device-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .two-columns { grid-template-columns: minmax(0, 1fr); }
   .management-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1079,6 +1096,10 @@ tr.expanded .expand-indicator { color: var(--accent); transform: rotate(90deg); 
   .page-header { margin: 0 -14px; padding: 10px 14px; }
   .page-header h1 { font-size: 17px; }
   .device-meta { display: none; }
+  .device-card-head { padding: 11px 14px; }
+  .device-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .device-fact { padding: 10px 12px 11px; }
+  .device-ip { display: none; }
   .metric-grid { grid-template-columns: minmax(0, 1fr); }
   .metric-grid > .card.metric + .card.metric { border-left: 0; border-top: 1px solid var(--line); }
   .metric-grid > .card.metric { min-height: 96px; }

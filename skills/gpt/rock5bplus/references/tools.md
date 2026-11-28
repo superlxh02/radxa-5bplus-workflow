@@ -9,6 +9,7 @@
 | `rk5b+_sync-data` | 服务器 → Mac，递归备份 | `operation-cli/sync-data` |
 | `rk5b+_upload-data` | Mac → 服务器，SFTP 上传 | `operation-cli/upload-data` |
 | `rk5b+_clash` | Mac 经 SSH 管理板端 Mihomo 代理 | `operation-cli/clash` |
+| `rk5b+_perf` | 板端性能分析 CLI，封装 strace/ltrace/perf/tcpdump/dmesg/gdb | `operation-cli/perf` |
 
 二进制生成在源码目录并复制到 `operation-cli/bin`，不提交到 Git；各目录保留 `main.go` 与 `readme.md`。首次克隆后若所需 CLI 缺失，在项目结构验证通过后运行 `operation-cli/build.sh`，不能在空仓库中自行造工具。源码目录名和 Go 包路径不改。Homebrew rkdeveloptool 保留原名。
 

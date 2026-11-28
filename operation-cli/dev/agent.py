@@ -33,6 +33,7 @@ from rkdev_common import (checked_path, digest, ensure_home, execution_policy, f
 HOME = Path('/home/dev-lxh')
 TMP = HOME / 'tmp'
 STATE = HOME / '.local/state/rkdev'
+RESOLV_CONF = Path('/etc/resolv.conf')
 RUN_ID = re.compile(r'^[a-zA-Z0-9_-]{1,100}$')
 RESERVED_ENV = {'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'TMP', 'TEMP', 'GOTMPDIR',
                 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'XDG_STATE_HOME',
@@ -361,12 +362,42 @@ def launcher_environment():
             'TMPDIR': str(TMP), 'TMP': str(TMP), 'TEMP': str(TMP)}
 
 
+def runtime_mask(empty, env=None):
+    try:
+        relative = RESOLV_CONF.resolve().relative_to('/run')
+    except ValueError:
+        return empty
+    if not RESOLV_CONF.is_file():
+        raise ValueError('沙箱 DNS 解析配置不是普通文件')
+    content = RESOLV_CONF.read_bytes()
+    task_tmp = ensure_home(Path((env or {}).get('TMPDIR', str(TMP))))
+    if not task_tmp.is_relative_to(TMP):
+        raise ValueError('沙箱 DNS 临时目录必须位于 home/tmp 内')
+    key = hashlib.sha256(relative.as_posix().encode() + b'\0' + content).hexdigest()
+    mask = mkdir(task_tmp / '.rkdev-run-mask' / key)
+    destination = ensure_home(checked_path(mask, relative.as_posix()))
+    if destination.is_file() and destination.read_bytes() == content:
+        return mask
+    mkdir(destination.parent)
+    fd, temporary_name = tempfile.mkstemp(prefix='rkdev-resolver-', dir=str(task_tmp))
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(content)
+        os.chmod(temporary_name, 0o400)
+        os.replace(temporary_name, destination)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary_name)
+    return mask
+
+
 def sandbox_command(command, work, empty, env=None):
     executable = shutil.which('bwrap')
     if not executable:
         raise ValueError('缺少 bwrap；执行器不会在无沙箱状态运行命令')
+    run_mask = runtime_mask(empty, env)
     arguments = [executable, '--ro-bind', '/', '/', '--bind', str(HOME), str(HOME),
-                 '--ro-bind', str(empty), '/run', '--ro-bind', str(empty), '/tmp',
+                 '--ro-bind', str(run_mask), '/run', '--ro-bind', str(empty), '/tmp',
                  '--dev', '/dev', '--ro-bind', str(empty), '/dev/shm', '--remount-ro', '/dev',
                  '--unshare-pid', '--proc', '/proc', '--die-with-parent', '--new-session',
                  '--chdir', str(work), '--clearenv']

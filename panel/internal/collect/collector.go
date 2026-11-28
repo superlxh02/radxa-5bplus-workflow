@@ -124,12 +124,13 @@ func (c *Collector) sample() {
 	disks := c.readStorage(now)
 	network := c.readNetwork(now)
 	thermal := c.readThermal()
+	device := c.readDevice()
 	uptime, _ := strconv.ParseFloat(strings.Fields(readText(filepath.Join(c.cfg.ProcRoot, "uptime")) + " 0")[0], 64)
 	hostname := readText(filepath.Join(c.cfg.RootMount, "etc/hostname"))
 	if hostname == "" {
 		hostname = readText(filepath.Join(c.cfg.ProcRoot, "sys/kernel/hostname"))
 	}
-	snap := Snapshot{SampleTime: now.UTC().Format(time.RFC3339Nano), CPU: cpu, Memory: mem, Storage: disks, Network: network, Thermal: thermal, Uptime: uptime, Hostname: hostname, Warnings: []string{}, Capabilities: map[string]bool{"cpu": len(cpu.Cores) > 0, "memory": mem.Total > 0, "storage": len(disks) > 0, "network": len(network) > 0, "thermal": len(thermal.Sensors) > 0, "fanRpm": thermal.RPM != nil, "fanPWM": thermal.PWMPercent != nil, "mmcBusSpeed": false, "processes": isDir(c.cfg.ProcRoot)}}
+	snap := Snapshot{SampleTime: now.UTC().Format(time.RFC3339Nano), Device: device, CPU: cpu, Memory: mem, Storage: disks, Network: network, Thermal: thermal, Uptime: uptime, Hostname: hostname, Warnings: []string{}, Capabilities: map[string]bool{"cpu": len(cpu.Cores) > 0, "memory": mem.Total > 0, "storage": len(disks) > 0, "network": len(network) > 0, "thermal": len(thermal.Sensors) > 0, "fanRpm": thermal.RPM != nil, "fanPWM": thermal.PWMPercent != nil, "mmcBusSpeed": false, "processes": isDir(c.cfg.ProcRoot)}}
 	if !snap.Capabilities["cpu"] {
 		snap.Warnings = append(snap.Warnings, "无法读取宿主 CPU 统计")
 	}

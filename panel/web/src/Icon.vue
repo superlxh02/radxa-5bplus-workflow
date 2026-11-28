@@ -129,6 +129,9 @@ withDefaults(defineProps<{ name: string; size?: number; stroke?: number }>(), {
       <path d="M12 4v15.5" />
       <path d="m6 13.5 6 6 6-6" />
     </template>
+    <template v-else-if="name === 'trash'">
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+    </template>
     <template v-else-if="name === 'up'">
       <path d="M12 19V5M6 11l6-6 6 6" />
     </template>

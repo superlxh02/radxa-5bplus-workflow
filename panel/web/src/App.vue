@@ -5,6 +5,7 @@ import Icon from './Icon.vue'
 import StoragePanel from './StoragePanel.vue'
 import DockerPanel from './DockerPanel.vue'
 import ProxyPanel from './ProxyPanel.vue'
+import PerformancePanel from './PerformancePanel.vue'
 import { APIError, request, get, post, del, query, setCsrf } from './api'
 import type { Page, Snapshot, Process, RemoteFile, LocalFile, UploadBatch } from './types'
 const nav:{id:Page;name:string;icon:string}[]=[
@@ -15,14 +16,16 @@ const nav:{id:Page;name:string;icon:string}[]=[
  {id:'network',name:'网络监控',icon:'M4 6h16v10H4ZM8 20h8M12 16v4M7 11l3-3 4 6 3-3'},
  {id:'files',name:'文件管理 / SFTP',icon:'M3 7V4h7l3 3h8v14H3Z'},
  {id:'docker',name:'Docker',icon:'m12 2 10 6v9l-10 5-10-5V8Zm0 10v10M2 8l10 4 10-4M7 5l10 5'},
+ {id:'perf',name:'性能诊断',icon:'M12 3a9 9 0 1 0 9 9M12 12l5-5M12 12h.01M12 3v3M3 12h3M18.5 5.5 21 8'},
  {id:'thermal',name:'温控管理',icon:'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 8v9'},
  {id:'proxy',name:'系统代理',icon:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3a17 17 0 0 1 0 18 17 17 0 0 1 0-18'}]
-const pageGlyphs:Record<Page,string>={overview:'board',cpu:'chip',processes:'terminal',storage:'hdd',network:'network',files:'folder',docker:'container',thermal:'thermometer',proxy:'shield'}
+const pageGlyphs:Record<Page,string>={overview:'board',cpu:'chip',processes:'terminal',storage:'hdd',network:'network',files:'folder',docker:'container',thermal:'thermometer',proxy:'shield',perf:'gauge'}
 const page=ref<Page>((location.hash.slice(2) as Page)||'overview')
 if(!nav.some(n=>n.id===page.value))page.value='overview'
 const currentNav=computed(()=>nav.find(n=>n.id===page.value)!)
 const navGroups=computed(()=>[
  {label:'监控',ids:['overview','cpu','network','storage','thermal']},
+ {label:'诊断',ids:['perf']},
  {label:'运维',ids:['processes','files','docker','proxy']},
 ].map(group=>({label:group.label,items:group.ids.map(id=>nav.find(n=>n.id===id)!).filter(Boolean)})))
 const authenticated=ref(false), checking=ref(true), username=ref(''), password=ref(''), user=ref(''), role=ref(''), loginError=ref(''), loginBusy=ref(false), version=ref(''), toast=ref(''), toastError=ref(false), menuOpen=ref(false)
@@ -39,6 +42,17 @@ const history=computed(()=>snapshot.value?.history||[])
 const cpuHistory=computed(()=>history.value.map(h=>h.cpu))
 const memoryPercent=computed(()=>snapshot.value?.memory.total?100*snapshot.value.memory.used/snapshot.value.memory.total:0)
 const cores=computed(()=>snapshot.value?.cpu?.cores||[])
+const device=computed(()=>snapshot.value?.device)
+const deviceModel=computed(()=>device.value?.model||'ROCK 5B+')
+const cpuModel=computed(()=>(snapshot.value?.cpu?.model||'RK3588').replace(/^Rockchip\s+/,''))
+const gpuModel=computed(()=>device.value?.gpu||'未识别')
+const distroName=computed(()=>device.value?.distro||'Linux')
+const kernelName=computed(()=>device.value?.kernel||'')
+const kernelShort=computed(()=>kernelName.value.split('-g')[0]||kernelName.value||'—')
+const storageTotal=computed(()=>(snapshot.value?.storage||[]).reduce((sum,disk)=>sum+Number(disk.capacity||0),0))
+const storageUsed=computed(()=>(snapshot.value?.storage||[]).reduce((sum,disk)=>sum+Number(disk.used||0),0))
+const storageSummary=computed(()=>{const disks=snapshot.value?.storage||[];return disks.length?`${disks.length} 块 · ${bytes(storageTotal.value)}`:'未识别'})
+const storageNote=computed(()=>storageTotal.value?`已用 ${bytes(storageUsed.value)} · ${Math.round(100*storageUsed.value/storageTotal.value)}%`:'容量不可用')
 const isMonitor=computed(()=>['overview','cpu','processes','storage','network','thermal'].includes(page.value))
 const processItems=ref<Process[]>([]), processTotal=ref(0), processFiltered=ref(0), processQuery=ref(''), processSort=ref('cpu'), processOrder=ref('desc'), showAll=ref(false), processOffset=ref(0), expandedPid=ref<number|null>(null), threads=ref<any[]>([]), threadOffset=ref(0), threadTotal=ref(0), processError=ref('')
 const containers=ref<any[]>([]), dockerError=ref('')
@@ -296,6 +310,20 @@ async function saveSelectedToDirectory(){if(!selectedEntries.value.length||!canD
       <div v-if="!snapshot&&isMonitor&&!error" class="empty card">正在读取宿主机数据…</div>
 
       <template v-if="page==='overview'">
+        <section v-if="snapshot" class="card device-card">
+          <div class="device-card-head">
+            <div class="device-title"><span class="device-mark"><Icon name="board" :size="18"/></span><div><h2>设备信息</h2><p><b>{{ deviceModel }}</b><span class="device-host">· {{ snapshot.hostname }}</span><span class="device-ip">· 192.168.50.100</span></p></div></div>
+            <span class="pill" :class="online?'success':'neutral'"><i class="dot" :class="{offline:!online}"></i>{{ online?'在线':'等待连接' }}</span>
+          </div>
+          <div class="device-facts">
+            <div class="device-fact"><span>CPU</span><b>{{ cpuModel }}</b><small>{{ cores.length }} 核 · {{ snapshot.cpu.architecture||'—' }}</small></div>
+            <div class="device-fact"><span>GPU</span><b>{{ gpuModel }}</b><small>RK3588 集成 GPU</small></div>
+            <div class="device-fact"><span>内存</span><b>{{ bytes(snapshot.memory.total) }}</b><small>可用 {{ bytes(snapshot.memory.available) }}</small></div>
+            <div class="device-fact"><span>存储</span><b>{{ storageSummary }}</b><small>{{ storageNote }}</small></div>
+            <div class="device-fact"><span>发行版</span><b>{{ distroName }}</b><small>Linux 发行版</small></div>
+            <div class="device-fact"><span>内核</span><b :title="kernelName">{{ kernelShort }}</b><small>{{ snapshot.cpu.architecture||'aarch64' }}</small></div>
+          </div>
+        </section>
         <section class="metric-grid">
           <button class="card metric metric-click" @click="navigate('cpu')"><span class="label"><Icon name="chip" :size="14"/>CPU 使用率</span><strong class="metric-value teal">{{ number(snapshot?.cpu?.usage) }}<small>%</small></strong><span class="metric-note">{{ cores.length||'—' }} 核 · 整机 100%</span><Sparkline class="tiny-spark" :values="cpuHistory" :height="42" :max="100"/></button>
           <article class="card metric"><span class="label"><Icon name="memory" :size="14"/>内存使用</span><strong class="metric-value memory-value">{{ bytes(snapshot?.memory?.used) }}<small>/ {{ bytes(snapshot?.memory?.total) }}</small></strong><div class="meter"><i :style="{width:memoryPercent+'%'}"></i></div><span class="metric-note">可用 {{ bytes(snapshot?.memory?.available) }} · 缓存 {{ bytes(snapshot?.memory?.cached) }}</span></article>
@@ -350,6 +378,8 @@ async function saveSelectedToDirectory(){if(!selectedEntries.value.length||!canD
         <article class="card upload-options"><span><Icon name="upload" :size="14"/>上传目标 <code>{{ remotePath }}</code></span><div><label>遇到同名文件 <select v-model="uploadPolicy"><option value="ask">询问</option><option value="skip">跳过</option><option value="rename">重命名</option><option value="overwrite">覆盖</option></select></label><button class="primary" :disabled="readOnly||(!localFiles.length&&!localDirs.length)||uploadBatch?.status==='uploading'||uploadBatch?.status==='paused'" @click="startUpload">{{ localSelected.length?'上传所选 →':'上传当前目录 →' }}</button></div></article>
         <article class="card transfer-queue"><div class="card-head"><h2><Icon name="list" :size="16"/>传输队列 <small>当前会话</small></h2><span class="muted micro">队列存于服务内存；上传续传限当前打开页面</span></div><div v-if="uploadBatch" class="batch-row"><span class="direction-badge">↑</span><div class="batch-name"><b>{{ uploadBatch.name }}</b><small>{{ uploadBatch.current||'本机上传批次' }} · {{ uploadBatch.completed }} / {{ uploadBatch.count }} 文件</small><span v-if="uploadBatch.error" class="danger-text small">{{ uploadBatch.error }}</span></div><div class="batch-progress"><span>{{ {uploading:'上传中',paused:'已暂停',completed:'已完成',failed:'失败',canceled:'已取消'}[uploadBatch.status]||uploadBatch.status }} · {{ number(uploadPercent,0) }}%</span><div class="meter"><i :style="{width:uploadPercent+'%'}"></i></div><small>{{ bytes(uploadBatch.done) }} / {{ bytes(uploadBatch.total) }}</small></div><span class="small muted">{{ rate(uploadBatch.speed) }}<small class="block">{{ uploadBatch.status==='uploading'?'约 '+duration(remaining):'' }}</small></span><div class="batch-actions"><template v-if="['uploading','paused'].includes(uploadBatch.status)"><button class="outline" @click="pauseUpload">{{ uploadPaused?'▶ 继续':'Ⅱ 暂停' }}</button><button class="outline" @click="cancelUpload">取消</button></template><template v-if="uploadBatch.status==='failed'"><button class="outline" @click="startUpload">重试 / 续传</button><button class="outline" @click="cancelUpload">取消批次</button></template></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务 / 方向</th><th>目标位置</th><th>状态 / 进度</th><th>速率</th></tr></thead><tbody><tr v-for="task in tasks.slice(0,25)" :key="task.id"><td><b>{{ task.direction==='download'?'↓':'↑' }} {{ task.name||task.source||task.id }}</b></td><td><code>{{ task.target||'浏览器下载目录' }}</code></td><td><span :class="{'danger-text':task.error}">{{ task.error||task.status }}</span><small class="block">{{ bytes(task.transferred) }}<span v-if="task.total"> / {{ bytes(task.total) }}</span></small></td><td>{{ rate(task.speed) }}</td></tr><tr v-if="!tasks.length&&!uploadBatch"><td colspan="4" class="table-empty">尚无传输任务。选择本机文件上传，或选择开发板文件下载。</td></tr></tbody></table></div></article>
       </template>
+
+      <PerformancePanel v-if="page==='perf'" :read-only="readOnly" @notify="notify" />
 
       <KeepAlive><DockerPanel v-if="page==='docker'" ref="dockerPanel" :read-only="readOnly" @notify="notify" /></KeepAlive>
 

@@ -68,6 +68,10 @@ func fixture(t *testing.T) *Collector {
 		fixtureFile(t, sys, "class/block/"+d.name+"/size", d.size)
 	}
 	fixtureFile(t, host, "etc/hostname", "rock5bplus")
+	fixtureFile(t, host, "etc/os-release", "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux ARM\"\nID=archarm\n")
+	fixtureFile(t, proc, "sys/kernel/osrelease", "6.1.75-rockchip-g4867586ad5ce-dirty\n")
+	fixtureFile(t, sys, "firmware/devicetree/base/model", "Radxa ROCK 5B Plus\x00")
+	fixtureFile(t, sys, "class/devfreq/fb000000.gpu/device/of_node/compatible", "rockchip,rk3588-mali\x00arm,mali-valhall-csf\x00")
 	fixtureFile(t, host, "etc/passwd", "root:x:0:0::/root:/bin/sh\ndev-lxh:x:1000:1000::/home/dev-lxh:/bin/zsh\n")
 	return New(Config{ProcRoot: proc, SysRoot: sys, RootMount: host, DataMount: data})
 }
@@ -182,6 +186,9 @@ func TestSnapshotRealSourcesAndMissingRPM(t *testing.T) {
 	}
 	if s.Hostname != "rock5bplus" || s.Uptime != 1234.5 {
 		t.Fatalf("bad identity %+v", s)
+	}
+	if s.Device.Model != "Radxa ROCK 5B+" || s.Device.GPU != "Mali-G610 MP4" || s.Device.Distro != "Arch Linux ARM" || s.Device.Kernel != "6.1.75-rockchip-g4867586ad5ce-dirty" {
+		t.Fatalf("bad device %+v", s.Device)
 	}
 }
 func TestProcessAPIHidesSystemAndPaginatesThreads(t *testing.T) {

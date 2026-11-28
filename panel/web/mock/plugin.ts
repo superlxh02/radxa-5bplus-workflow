@@ -6,10 +6,11 @@
  * - 真实后端联调：PANEL_API_PROXY=1 npm run dev（可配 PANEL_API_TARGET）；
  * - 首次打开默认视为已登录；PANEL_MOCK_LOGGED_OUT=1 可从登录页开始。
  *
- * 登录凭据：dev / lxh20021016（viewer），admin / admin（管理员）。
+ * 登录凭据：dev / dev（viewer），admin / admin（管理员）；仅本地 mock 使用。
  */
 import type { Plugin } from 'vite'
 import * as mock from './data'
+import * as perf from './perf'
 
 type Req = any
 type Res = any
@@ -174,6 +175,36 @@ function streamNdjson(req: Req, res: Res, frames: Array<Record<string, unknown>>
 /* 路由                                                                */
 /* ------------------------------------------------------------------ */
 
+
+function streamPerfEvents(res: Res, jobId: string): void {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+    'X-Mock-API': 'rock-panel',
+  })
+  res.write(': connected\n\n')
+  const timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      clearInterval(timer)
+      return
+    }
+    const detail = perf.jobDetail(jobId)
+    if (!detail) {
+      clearInterval(timer)
+      res.end()
+      return
+    }
+    res.write(`event: event\ndata: ${JSON.stringify({ job: detail.job })}\n\n`)
+    if (detail.job.status === 'succeeded' || detail.job.status === 'failed' || detail.job.status === 'cancelled') {
+      res.write(`event: end\ndata: ${JSON.stringify({ job: detail.job })}\n\n`)
+      clearInterval(timer)
+      res.end()
+    }
+  }, 450)
+  res.on('close', () => clearInterval(timer))
+}
+
 async function handle(req: Req, res: Res, next: () => void, server: any): Promise<void> {
   const rawUrl = String(req.url || '/')
   const url = new URL(rawUrl, 'http://mock.local')
@@ -243,6 +274,74 @@ async function handle(req: Req, res: Res, next: () => void, server: any): Promis
   const threadsMatch = route.match(/^\/processes\/(\d+)\/threads$/)
   if (threadsMatch && method === 'GET') {
     sendJson(res, 200, mock.getThreads(Number(threadsMatch[1]), params))
+    return
+  }
+
+  /* ---------------------------- 性能诊断 ---------------------------- */
+
+  if ((route === '/perf/capabilities' || route === '/perf/tools') && method === 'GET') {
+    sendJson(res, 200, perf.capabilities())
+    return
+  }
+
+  if (route === '/perf/jobs' && method === 'GET') {
+    sendJson(res, 200, perf.listJobs())
+    return
+  }
+
+  if (route === '/perf/jobs' && method === 'POST') {
+    const body = await readJson(req)
+    sendJson(res, 201, perf.createJob(body))
+    return
+  }
+
+  const perfArtifactMatch = route.match(/^\/perf\/jobs\/([^/]+)\/artifacts\/(.+)$/)
+  if (perfArtifactMatch && method === 'GET') {
+    const found = perf.artifact(decode(perfArtifactMatch[1]), decode(perfArtifactMatch[2]))
+    if (!found) {
+      sendJson(res, 404, { error: '任务或附件不存在' })
+      return
+    }
+    sendAttachment(res, found.name, found.name.endsWith('.pcap') ? 'application/vnd.tcpdump.pcap' : 'text/plain; charset=utf-8', found.body)
+    return
+  }
+
+  const perfEventsMatch = route.match(/^\/perf\/jobs\/([^/]+)\/events$/)
+  if (perfEventsMatch && method === 'GET') {
+    streamPerfEvents(res, decode(perfEventsMatch[1]))
+    return
+  }
+
+  const perfStopMatch = route.match(/^\/perf\/jobs\/([^/]+)\/stop$/)
+  if (perfStopMatch && method === 'POST') {
+    const job = perf.stopJob(decode(perfStopMatch[1]))
+    if (!job) {
+      sendJson(res, 404, { error: '任务不存在' })
+      return
+    }
+    sendJson(res, 200, { job })
+    return
+  }
+
+  const perfJobMatch = route.match(/^\/perf\/jobs\/([^/]+)$/)
+  if (perfJobMatch && method === 'GET') {
+    const detail = perf.jobDetail(decode(perfJobMatch[1]))
+    if (!detail) {
+      sendJson(res, 404, { error: '任务不存在' })
+      return
+    }
+    sendJson(res, 200, detail)
+    return
+  }
+
+  if (perfJobMatch && method === 'DELETE') {
+    if (!perf.removeJob(decode(perfJobMatch[1]))) {
+      sendJson(res, 404, { error: '任务不存在' })
+      return
+    }
+    res.statusCode = 204
+    res.setHeader('X-Mock-API', 'rock-panel')
+    res.end()
     return
   }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -67,6 +68,15 @@ func (c Config) Options() []string {
 func (c Config) Command(ctx context.Context, script string) *exec.Cmd {
 	a := append(c.Options(), "-l", c.User, "--", c.Host, script)
 	return exec.CommandContext(ctx, "ssh", a...)
+}
+
+// CommandInput is Command with bytes streamed to stdin.  It is used for JSON
+// RPC and for bootstrapping small runner packages without opening a shell
+// interpolation path.
+func (c Config) CommandInput(ctx context.Context, script string, stdin io.Reader) *exec.Cmd {
+	cmd := c.Command(ctx, script)
+	cmd.Stdin = stdin
+	return cmd
 }
 
 // SFTPCommand uses batch stdin; paths inside it use SFTP syntax, not shell syntax.

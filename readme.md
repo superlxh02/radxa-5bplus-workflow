@@ -3,7 +3,7 @@
 一台常开在家里的 RK3588 开发板，装 Arch Linux ARM，不接显示器，从 Mac 走局域网 SSH 使用。它承担两件事：
 
 - **居家远程开发**：本地改代码，板端用真实工具链构建、测试、运行，结果回传。需要 ARM64 原生行为、容器环境或长时间编译时，比在笔记本上跨架构模拟更可靠，也方便交给 AI 反复迭代。
-- **板端 Linux 运维**：系统与内核、代理、温控、文件传输、Web 面板这类日常维护，同样以命令行工具与文档沉淀在本仓库。
+- **板端 Linux 运维**：系统与内核、代理、温控、文件传输和 Web 面板这些日常维护，也有对应的命令行工具和说明。
 
 不需要公网 IP，不需要端口转发，也不需要显示器。仓库由三部分组成：
 
@@ -70,6 +70,7 @@ ssh rock5bplus               # ~/.ssh/config 已配好别名与密钥
 ├── operation-cli/        CLI 源码、构建脚本与预编译产物
 │   ├── bin/              rk5b+_* 可执行文件（macOS ARM64）
 │   ├── dev/              远程开发闭环
+│   ├── perf/             板端性能分析 CLI（strace/ltrace/perf/tcpdump/dmesg/gdb）
 │   ├── clash/            板端 Mihomo 代理管理
 │   ├── fan/              风扇温控阈值服务
 │   ├── rk_rate/          Mac ↔ 板端吞吐测速
@@ -88,6 +89,7 @@ ssh rock5bplus               # ~/.ssh/config 已配好别名与密钥
 | 命令 | 作用 | 说明 |
 | --- | --- | --- |
 | `rk5b+_dev` | 远程开发闭环：同步、构建、测试、运行、回收 | [dev/readme.md](operation-cli/dev/readme.md) |
+| `rk5b+_perf` | 板端性能分析：trace、采样、抓包、内核日志、线程栈 | [perf/README.md](operation-cli/perf/README.md) |
 | `rk5b+_sync-data` | 从板端备份用户数据到 Mac | [sync-data/readme.md](operation-cli/sync-data/readme.md) |
 | `rk5b+_upload-data` | 通过 SFTP 上传文件到板端 | [upload-data/readme.md](operation-cli/upload-data/readme.md) |
 | `rk5b+_rk_rate` | 测量 Mac ↔ 板端实际 SSH 吞吐 | [rk_rate/readme.md](operation-cli/rk_rate/readme.md) |
@@ -126,7 +128,22 @@ ssh rock5bplus               # ~/.ssh/config 已配好别名与密钥
 ./operation-cli/bin/rk5b+_dev cycle --intent '性能分析与benchmark对比' --config <项目>/.rkdev.json
 ```
 
-沙箱模式下写入边界由 bwrap 强制；关闭沙箱时仅靠 home 存储约定与路径检查，无法拦截任意程序向外写，因此仍禁止 sudo，且需先修正项目里硬编码的系统路径。
+沙箱模式下写入边界由 bwrap 强制；关闭沙箱时仅靠 home 存储约定与路径检查，无法拦截任意程序向外写，因此仍禁止 sudo，且需先修正项目里硬编码的系统路径。沙箱通过只读副本保留 `/etc/resolv.conf` 在 `/run` 下的解析配置，规则见[开发工具的存储边界](operation-cli/dev/readme.md#存储边界)。
+
+### 性能诊断
+
+`rk5b+_perf` 封装 strace、ltrace、perf、tcpdump、dmesg、gdb 的采集和中文解析，支持附加 PID 或 `-- <命令>` 跟随启动：
+
+```sh
+./operation-cli/bin/rk5b+_perf doctor
+./operation-cli/bin/rk5b+_perf ps
+./operation-cli/bin/rk5b+_perf perf record --pid <PID> --duration 15
+./operation-cli/bin/rk5b+_perf perf record -- ./media-pipeline --workers 4
+./operation-cli/bin/rk5b+_perf tcpdump --interface any --filter 'tcp port 443'
+./operation-cli/bin/rk5b+_perf gdb --pid <PID>
+```
+
+默认输出一句话结论、指标、中文问题项（findings）、时间线、热点表和下一步命令。`--json` 输出 `rkperf/v1`，`--ndjson` 输出进度事件，`--detach` 可以在 SSH 断开后继续查询。看板「性能诊断」页与 CLI 共用板端 runner，配置项由 schema 生成中文表单，结果按工具切换。valgrind / ASAN / TSAN 当前不开放；tcpdump 使用 deploy.py 安装的私有 `cap_net_raw` 副本。详见 [perf/README.md](operation-cli/perf/README.md)。
 
 ### 板端路径
 
@@ -209,7 +226,7 @@ ssh -t rock5bplus "watch -n 1 sensors"
 
 ### Web 管理面板
 
-Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.100:12345)：监控、存储与网络、进程、双栏文件管理、Docker、Mihomo 与温控。实现、部署与能力边界见 [panel](panel/README.md)。登录分两个固定账号：`admin` 全权、`dev` 只读，账号文件由 `panel/.secrets/users` 生成且不入库。
+Go + Vue 轻量面板，入口 [http://192.168.50.100:12345](http://192.168.50.100:12345)。总览顶部显示板卡型号、CPU、GPU、内存、存储、发行版和内核；性能诊断页提供 strace、ltrace、perf、tcpdump、dmesg、gdb 的图形化配置与结果查看。面板还包含监控、存储与网络、进程、双栏文件管理、Docker、Mihomo 与温控。实现、部署与能力边界见 [panel](panel/README.md)。登录分两个固定账号：`admin` 全权、`dev` 只读（角色 `viewer`）；账号文件由 `panel/.secrets/users` 生成，不进入 Git。
 
 ## 板端环境
 
@@ -252,7 +269,7 @@ ssh rock5bplus
 ssh -p 22 -o HostKeyAlias=rock5bplus.local -i ~/.ssh/id_ed25519_rock5bplus dev-lxh@192.168.50.100
 ```
 
-SSH 开机自启，系统已关闭自动挂起 / 休眠，熄屏不影响连接。所有操作使用普通用户权限，无需 sudo。
+SSH 开机自启，系统已关闭自动挂起 / 休眠，熄屏不影响连接。日常 SSH、CLI 和面板使用普通用户权限。部署面板时，`panel/deploy/deploy.py` 会通过 SSH 使用板端 sudo 安装 hostctl、风扇配置和私有 tcpdump 副本；这是部署脚本的明确例外，不属于日常开发流程。
 
 **VS Code Remote-SSH**：若客户端下载不到服务器包（SSH 本身正常），可从微软官方地址取同 commit 的 ARM64 CLI 与 Linux ARM64 Server，核对 SHA-256 后装入板端 `~/.vscode-server`；升级 VS Code 时需同步匹配新版本的服务器。
 
@@ -317,11 +334,12 @@ cd "$project_root" || exit 1
 - [硬件设计与接口](skills/gpt/rock5bplus/references/hardware.md)
 - [系统安装、移植与内核开发](skills/gpt/rock5bplus/references/development.md)
 - [Clash/Mihomo 代理](skills/gpt/rock5bplus/references/clash.md)
+- [板端性能分析](skills/gpt/rock5bplus/references/performance.md)
 
 这些是资料索引与操作方法，不是官网全站镜像，具体条目仍需核对 5B+ 适用性与版本。
 
 ## 约束与凭据
 
-**板端写入边界**：新增、修改、删除只允许在 `/home/dev-lxh` 及其子目录，临时文件只放 `/home/dev-lxh/tmp`。源码、构建输出、缓存、日志、报告与制品均遵守此约束；读取现有系统工具与库不受限。不写 `/etc`、`/usr/local`，不使用 sudo，不装系统包，不写 systemd unit。`/data` 下的代理配置与 Docker 数据由板端既有服务管理，不通过本仓库的开发流程写入。
+**板端写入边界**：日常开发和性能采集只允许写入 `/home/dev-lxh` 及其子目录，临时文件只放 `/home/dev-lxh/tmp`。源码、构建输出、缓存、日志、报告与制品均遵守此约束；读取现有系统工具与库不受限。不使用 sudo，不装系统包，不写 systemd unit。`panel/deploy/deploy.py` 是面板部署的例外，会安装文档中列出的 hostctl、风扇配置和私有 tcpdump 副本。`/data` 下的代理配置与 Docker 数据由板端既有服务管理，不通过开发流程写入。
 
 **凭据**：登录凭据在 `.private/board-access.md`，面板账号在 `panel/.secrets/users`（`admin` / `dev`），Mihomo 凭据只在板端 —— 三者均由 Git 忽略，不进入提交、日志或源码同步。

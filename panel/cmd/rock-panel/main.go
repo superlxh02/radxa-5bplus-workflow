@@ -17,6 +17,7 @@ import (
 	"rockpanel/internal/collect"
 	"rockpanel/internal/files"
 	"rockpanel/internal/manage"
+	"rockpanel/internal/perf"
 	"rockpanel/internal/server"
 	"rockpanel/web"
 )
@@ -98,6 +99,8 @@ func run() error {
 		fileService.Register(mux)
 		manager := manage.New(manage.Config{DockerSocket: env("PANEL_DOCKER_SOCKET", "/var/run/docker.sock"), SSHHost: env("PANEL_SSH_HOST", "127.0.0.1:22"), SSHUser: env("PANEL_SSH_USER", "dev-lxh"), SSHKey: env("PANEL_CONTROL_KEY", "/run/secrets/control_key"), KnownHosts: env("PANEL_KNOWN_HOSTS", "/run/secrets/known_hosts")})
 		manager.Register(mux)
+		perfService := perf.New(perf.Config{SSHHost: env("PANEL_SSH_HOST", "127.0.0.1:22"), SSHUser: env("PANEL_SSH_USER", "dev-lxh"), SSHKey: env("PANEL_PERF_KEY", "/run/secrets/perf_key"), KnownHosts: env("PANEL_PERF_KNOWN_HOSTS", "/run/secrets/perf_known_hosts"), Runner: env("PANEL_PERF_RUNNER", "rkperf-runner rpc")})
+		perfService.Register(mux)
 		uid, _ := strconv.Atoi(env("PANEL_PEER_UID", "10001"))
 		handler = server.RequirePeer(uint32(uid), mux)
 		srv.ConnContext = server.PeerContext

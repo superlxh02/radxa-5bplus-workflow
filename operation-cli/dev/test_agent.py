@@ -240,6 +240,71 @@ class AgentTests(unittest.TestCase):
         self.assertIn('--remount-ro', arguments)
         self.assertIn('/dev/shm', arguments)
 
+    def test_runtime_resolver_is_preserved_without_populating_empty_mask(self):
+        resolver = mock.Mock()
+        resolver.resolve.return_value = Path('/run/systemd/resolve/resolv.conf')
+        resolver.is_file.return_value = True
+        resolver.read_bytes.return_value = b'nameserver 192.0.2.1\n'
+        task_tmp = agent.mkdir(self.home / 'tmp/task')
+        empty = agent.empty_mask()
+        with mock.patch.object(agent, 'RESOLV_CONF', resolver), \
+                mock.patch.object(agent.shutil, 'which', return_value='/usr/bin/bwrap'):
+            arguments = agent.sandbox_command('true', self.source, empty, {'TMPDIR': str(task_tmp)})
+        run_index = arguments.index('/run')
+        run_mask = Path(arguments[run_index - 1])
+        self.assertEqual(arguments[run_index - 2], '--ro-bind')
+        self.assertTrue(run_mask.is_relative_to(task_tmp))
+        mirrored = run_mask / 'systemd/resolve/resolv.conf'
+        self.assertEqual(mirrored.read_bytes(), b'nameserver 192.0.2.1\n')
+        self.assertEqual(mirrored.stat().st_mode & 0o777, 0o400)
+        self.assertEqual([p.relative_to(run_mask).as_posix() for p in run_mask.rglob('*') if p.is_file()],
+                         ['systemd/resolve/resolv.conf'])
+        self.assertEqual(list(empty.iterdir()), [])
+        self.assertEqual(agent.empty_mask(), empty)
+        for path in ('/tmp', '/dev/shm'):
+            index = arguments.index(path)
+            self.assertEqual(arguments[index - 2:index + 1], ['--ro-bind', str(empty), path])
+
+    def test_runtime_resolver_cache_reuses_content_and_isolates_updates(self):
+        resolver = mock.Mock()
+        resolver.resolve.return_value = Path('/run/systemd/resolve/resolv.conf')
+        resolver.is_file.return_value = True
+        resolver.read_bytes.side_effect = [b'nameserver 192.0.2.1\n', b'nameserver 192.0.2.1\n',
+                                           b'nameserver 192.0.2.2\n']
+        empty = agent.empty_mask()
+        with mock.patch.object(agent, 'RESOLV_CONF', resolver):
+            first = agent.runtime_mask(empty)
+            repeated = agent.runtime_mask(empty)
+            changed = agent.runtime_mask(empty)
+        self.assertEqual(first, repeated)
+        self.assertNotEqual(first, changed)
+        self.assertEqual((first / 'systemd/resolve/resolv.conf').read_bytes(), b'nameserver 192.0.2.1\n')
+        self.assertEqual((changed / 'systemd/resolve/resolv.conf').read_bytes(), b'nameserver 192.0.2.2\n')
+        self.assertEqual(list(empty.iterdir()), [])
+
+    def test_non_runtime_resolver_keeps_original_empty_run_mask(self):
+        resolver = mock.Mock()
+        resolver.resolve.return_value = Path('/etc/resolv.conf')
+        empty = agent.empty_mask()
+        with mock.patch.object(agent, 'RESOLV_CONF', resolver):
+            self.assertEqual(agent.runtime_mask(empty), empty)
+        resolver.read_bytes.assert_not_called()
+        self.assertFalse((agent.TMP / '.rkdev-run-mask').exists())
+
+    def test_runtime_resolver_mask_rejects_symlink_and_non_home_temporary_path(self):
+        resolver = mock.Mock()
+        resolver.resolve.return_value = Path('/run/systemd/resolve/resolv.conf')
+        resolver.is_file.return_value = True
+        resolver.read_bytes.return_value = b'nameserver 192.0.2.1\n'
+        empty = agent.empty_mask()
+        with mock.patch.object(agent, 'RESOLV_CONF', resolver):
+            with self.assertRaisesRegex(ValueError, 'outside'):
+                agent.runtime_mask(empty, {'TMPDIR': '/tmp'})
+            (agent.TMP / '.rkdev-run-mask').symlink_to(self.source, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'symlink'):
+                agent.runtime_mask(empty)
+        self.assertEqual(sorted(p.name for p in self.source.iterdir()), ['main.txt'])
+
     def test_reserved_temp_environment_rejected(self):
         bad = dict(self.config, env={'GOTMPDIR': '/tmp'})
         with self.assertRaises(ValueError):

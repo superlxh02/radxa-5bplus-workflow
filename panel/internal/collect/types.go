@@ -99,6 +99,12 @@ type Thermal struct {
 	StartThreshold *float64 `json:"startThreshold"`
 	Policy         string   `json:"policy"`
 }
+type Device struct {
+	Model  string `json:"model"`
+	GPU    string `json:"gpu"`
+	Distro string `json:"distro"`
+	Kernel string `json:"kernel"`
+}
 type History struct {
 	Time        string  `json:"time"`
 	CPU         float64 `json:"cpu"`
@@ -108,6 +114,7 @@ type History struct {
 }
 type Snapshot struct {
 	SampleTime   string          `json:"sampleTime"`
+	Device       Device          `json:"device"`
 	CPU          CPU             `json:"cpu"`
 	Memory       Memory          `json:"memory"`
 	Storage      []Storage       `json:"storage"`

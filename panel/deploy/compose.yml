@@ -26,6 +26,9 @@ services:
       GOMEMLIMIT: 112MiB
       GOMAXPROCS: "2"
       PANEL_SSH_USER: dev-lxh
+      PANEL_PERF_KEY: /run/secrets/perf_key
+      PANEL_PERF_KNOWN_HOSTS: /run/secrets/known_hosts
+      PANEL_PERF_RUNNER: /home/dev-lxh/.local/bin/rkperf-runner rpc
     labels:
       io.rock-panel.role: agent
     volumes:
@@ -45,6 +48,7 @@ services:
       - ./secrets/sftp_key:/run/secrets/sftp_key:ro
       - ./secrets/control_key:/run/secrets/control_key:ro
       - ./secrets/known_hosts:/run/secrets/known_hosts:ro
+      - ./secrets/perf_key:/run/secrets/perf_key:ro
     tmpfs:
       - /tmp:size=8m,mode=1777
     healthcheck:

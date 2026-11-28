@@ -64,7 +64,8 @@ project_root="$(python3 "$skill_dir/scripts/locate-project.py" --root "$clone_ta
 | --- | --- |
 | 本地 / 板端编辑、源码同步、编译测试运行、任务重连与 AI 修复迭代 | [references/remote-dev.md](references/remote-dev.md) |
 | 内网、SSH、账号来源、存储、已装环境、启动保护与历史修复 | [references/board.md](references/board.md) |
-| 五个自制 CLI、参数、方向、默认路径、源码与构建 | [references/tools.md](references/tools.md) |
+| 六个自制 CLI、参数、方向、默认路径、源码与构建 | [references/tools.md](references/tools.md) |
+| 板端性能分析、trace、抓包、内核日志与崩溃栈 | [references/performance.md](references/performance.md) |
 | 板端 Clash/Mihomo、订阅导入/更新、节点/模式、系统代理、LAN、自启动和 TUN | [references/clash.md](references/clash.md) |
 | Homebrew rkdeveloptool、Maskrom、选存储、读取与刷机方法 | [references/rkdeveloptool.md](references/rkdeveloptool.md) |
 | 5B+ 接口、原理图/CAD、GPIO、串口、供电与验证 | [references/hardware.md](references/hardware.md) |
@@ -82,6 +83,7 @@ project_root="$(python3 "$skill_dir/scripts/locate-project.py" --root "$clone_ta
 - `rk5b+_sync-data`：服务器 → Mac，显式指定 `--dest "$project_root/backup/data"`，备份至本次确认的项目。
 - `rk5b+_upload-data`：Mac → 服务器，使用真正的 SFTP。
 - `rk5b+_clash`：通过 SSH 操作板端 Mihomo；TUN 切换使用此命令，保留新 SSH 验证和自动回退。
+- `rk5b+_perf`：面向 AI 的板端性能分析，封装 strace / ltrace / perf / tcpdump / dmesg / gdb；支持 `--json`、`--ndjson`、`--detach` 与原始证据下载。
 
 开发命令使用前先读取 `references/remote-dev.md`，执行与任务策略一致的 `doctor`。普通开发默认沙箱；性能分析、benchmark、对比等任务默认不用沙箱。AI 从用户任务判断意图并传入 `--intent`，或显式选择 `--sandbox off`，不要假定 CLI 能读取聊天。`--sandbox on|off` 优先；普通开发不得因沙箱报错静默降级。
 

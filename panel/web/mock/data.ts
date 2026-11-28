@@ -68,7 +68,7 @@ export function isLoggedOut(): boolean {
 
 /**
  * 兼容两种登录请求：
- * - 新版表单 {username,password}：dev/lxh20021016 → viewer，admin/admin → admin；
+ * - 新版表单 {username,password}：dev/dev → viewer，admin/admin → admin；
  * - 现有界面只提交 {password}：仍按同一组凭据校验，方便直接演示登录页。
  * 其余组合返回 null（由插件回 401）。
  */
@@ -76,11 +76,11 @@ export function authenticate(body: Record<string, unknown>): MockSession | null 
   const username = typeof body.username === 'string' ? body.username.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   let user: { username: string; name: string; role: string } | null = null
-  if (username === 'dev' && password === 'lxh20021016') {
+  if (username === 'dev' && password === 'dev') {
     user = { username: 'dev', name: 'dev-lxh', role: 'viewer' }
   } else if (username === 'admin' && password === 'admin') {
     user = { username: 'admin', name: 'admin', role: 'admin' }
-  } else if (!username && password === 'lxh20021016') {
+  } else if (!username && password === 'dev') {
     user = { username: 'dev', name: 'dev-lxh', role: 'viewer' }
   } else if (!username && password === 'admin') {
     user = { username: 'admin', name: 'admin', role: 'admin' }
@@ -269,6 +269,12 @@ export function getSnapshot(): Record<string, unknown> {
 
   return {
     sampleTime: nowIso(),
+    device: {
+      model: 'Radxa ROCK 5B+',
+      gpu: 'Mali-G610 MP4',
+      distro: 'Arch Linux ARM',
+      kernel: '6.1.75-rockchip-g4867586ad5ce-dirty',
+    },
     hostname: 'rock-5b-plus',
     uptime: 3 * 86_400 + 7 * 3_600 + 21 * 60 + 14,
     cpu: {
